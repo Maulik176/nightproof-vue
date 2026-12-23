@@ -99,4 +99,91 @@ describe('componentPublicInstance nightproof compat globals', () => {
     app.mount(nodeOps.createElement('div'))
     expect(result).toBe(true)
   })
+
+  it('throws a TypeError in strict mode when assigning to a script setup binding from Options API', () => {
+    let error: any
+    const Comp = defineComponent({
+      setup() {
+        return { __isScriptSetup: true, count: 1 }
+      },
+      mounted() {
+        try {
+          ;(this as any).count = 2
+        } catch (e) {
+          error = e
+        }
+      },
+      render() {
+        return h('span')
+      },
+    })
+    render(h(Comp), nodeOps.createElement('div'))
+    expect(error).toBeInstanceOf(TypeError)
+    expect(
+      `Cannot mutate <script setup> binding "count" from Options API.`,
+    ).toHaveBeenWarned()
+  })
+
+  it('reads declared props through the dev render context ctx', () => {
+    let ctxValue: any
+    const Comp = defineComponent({
+      props: { msg: String },
+      mounted() {
+        ctxValue = (this as any).$.ctx.msg
+      },
+      render() {
+        return h('span')
+      },
+    })
+    render(h(Comp, { msg: 'hello-ctx' }), nodeOps.createElement('div'))
+    expect(ctxValue).toBe('hello-ctx')
+  })
+
+  it('reads $props and $data of the child itself through the dev ctx', () => {
+    let childProps: any
+    let childData: any
+    const Child = defineComponent({
+      props: { msg: String },
+      data() {
+        return { who: 'child-data' }
+      },
+      mounted() {
+        const ctx = (this as any).$.ctx
+        childProps = ctx.$props.msg
+        childData = ctx.$data.who
+      },
+      render() {
+        return h('span')
+      },
+    })
+    const Parent = defineComponent({
+      props: { msg: String },
+      data() {
+        return { who: 'parent-data' }
+      },
+      render() {
+        return h(Child, { msg: 'child-msg' })
+      },
+    })
+    render(h(Parent, { msg: 'parent-msg' }), nodeOps.createElement('div'))
+    expect(childProps).toBe('child-msg')
+    expect(childData).toBe('child-data')
+  })
+
+  it('reads a setup binding through the dev ctx getter', () => {
+    let ctxValue: any
+    const Comp = defineComponent({
+      setup() {
+        return { foo: 'setup-foo' }
+      },
+      mounted() {
+        ctxValue = (this as any).$.ctx.foo
+      },
+      render() {
+        return h('span')
+      },
+    })
+    render(h(Comp), nodeOps.createElement('div'))
+    expect(ctxValue).toBe('setup-foo')
+  })
 })
