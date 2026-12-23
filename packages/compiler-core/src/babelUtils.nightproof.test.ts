@@ -227,6 +227,13 @@ describe('isReferencedIdentifier nightproof', () => {
     expect(flags.every(flag => flag === true)).toBe(true)
   })
 
+  it('walkIdentifiers keeps a middle scope local after a doubly nested shadowing function ends', () => {
+    const ast = parseExpression('(x) => { (x => { (x => x); return x }); }')
+    const reported: string[] = []
+    walkIdentifiers(ast, id => reported.push(id.name))
+    expect(reported).toEqual([])
+  })
+
   it('extractIdentifiers returns the root object of a member expression target', () => {
     const obj = { type: 'Identifier', name: 'obj' }
     const member = {
@@ -238,5 +245,29 @@ describe('isReferencedIdentifier nightproof', () => {
     const result = extractIdentifiers(member)
     expect(result).toHaveLength(1)
     expect(result[0].name).toBe('obj')
+  })
+
+  it('walkIdentifiers treats a function declared in a block as local for later references', () => {
+    const ast = parseExpression('() => { { function inner() {} inner() } }')
+    const reported: string[] = []
+    walkIdentifiers(ast, id => reported.push(id.name))
+    expect(reported).toEqual([])
+  })
+
+  it('isReferencedIdentifier treats the value of a flow object type property as referenced but not its key', () => {
+    const key = { type: 'Identifier', name: 'k' } as any
+    const value = { type: 'Identifier', name: 'v' } as any
+    const parent = { type: 'ObjectTypeProperty', key, value } as unknown as Node
+    expect(isReferencedIdentifier(value, parent, [parent, value])).toBe(true)
+    expect(isReferencedIdentifier(key, parent, [parent, key])).toBe(false)
+  })
+
+  it('walkIdentifiers skips expressions nested inside type annotations', () => {
+    const ast = parseExpression('x as { [k.j]: number }', {
+      plugins: ['typescript'],
+    })
+    const reported: string[] = []
+    walkIdentifiers(ast, id => reported.push(id.name))
+    expect(reported).toEqual(['x'])
   })
 })
