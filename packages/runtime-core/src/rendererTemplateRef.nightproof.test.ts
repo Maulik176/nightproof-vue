@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { setRef } from './rendererTemplateRef'
-import { ref } from '@vue/reactivity'
+import { ref, shallowRef } from '@vue/reactivity'
 import { flushPostFlushCbs } from './scheduler'
 
 describe('setRef nightproof', () => {
@@ -83,5 +83,44 @@ describe('setRef nightproof', () => {
     expect(owner.refs.items).toHaveLength(2)
     expect(owner.refs.items[0]).toBe(first)
     expect(owner.refs.items[1]).toBe(third)
+  })
+
+  it('removes the unmounted first element from a v-for ref object array', () => {
+    const first = {}
+    const second = {}
+    const third = {}
+    const list = shallowRef<object[]>([first, second, third])
+    const owner: any = { refs: {}, setupState: {} }
+    const vnode: any = { type: 'li', shapeFlag: 1, el: first }
+    setRef({ i: owner, r: list, f: true } as any, null, null, vnode, true)
+    const items = list.value
+    expect(items).toHaveLength(2)
+    expect(items[0]).toBe(second)
+    expect(items[1]).toBe(third)
+  })
+
+  it('appends a mounted element to the existing v-for ref object array when the ref has a key', () => {
+    const first = {}
+    const second = {}
+    const list = shallowRef<object[]>([first])
+    const owner: any = { refs: {}, setupState: {} }
+    const vnode: any = { type: 'li', shapeFlag: 1, el: second }
+    setRef({ i: owner, r: list, k: 'rows', f: true } as any, null, null, vnode)
+    flushPostFlushCbs()
+    const items = list.value
+    expect(items).toHaveLength(2)
+    expect(items[0]).toBe(first)
+    expect(items[1]).toBe(second)
+  })
+
+  it('does not repopulate a string ref from a pending mount job after unmount', () => {
+    const el = {}
+    const owner: any = { refs: {}, setupState: {} }
+    const raw: any = { i: owner, r: 'pendingBox' }
+    const vnode: any = { type: 'div', shapeFlag: 1, el, ref: {} }
+    setRef(raw, null, null, vnode)
+    setRef(raw, null, null, vnode, true)
+    flushPostFlushCbs()
+    expect(owner.refs.pendingBox).toBeNull()
   })
 })
