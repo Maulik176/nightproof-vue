@@ -8,6 +8,16 @@ import {
   walkBlockDeclarations,
 } from './babelUtils'
 
+function reportedIdentifiers(source: string, typescript = false): string[] {
+  const ast = parseExpression(
+    source,
+    typescript ? { plugins: ['typescript'] } : undefined,
+  )
+  const reported: string[] = []
+  walkIdentifiers(ast, id => reported.push(id.name))
+  return reported
+}
+
 describe('isReferencedIdentifier nightproof', () => {
   it('does not treat the arguments keyword as a referenced identifier', () => {
     const id = { type: 'Identifier', name: 'arguments' } as any
@@ -209,10 +219,7 @@ describe('isReferencedIdentifier nightproof', () => {
   })
 
   it('walkIdentifiers keeps an outer parameter local after a nested function shadowing it ends', () => {
-    const ast = parseExpression('(x) => { (x => x); return x }')
-    const reported: string[] = []
-    walkIdentifiers(ast, id => reported.push(id.name))
-    expect(reported).toEqual([])
+    expect(reportedIdentifiers('(x) => { (x => x); return x }')).toEqual([])
   })
 
   it('walkIdentifiers marks object properties inside a destructuring pattern as pattern members', () => {
@@ -228,10 +235,9 @@ describe('isReferencedIdentifier nightproof', () => {
   })
 
   it('walkIdentifiers keeps a middle scope local after a doubly nested shadowing function ends', () => {
-    const ast = parseExpression('(x) => { (x => { (x => x); return x }); }')
-    const reported: string[] = []
-    walkIdentifiers(ast, id => reported.push(id.name))
-    expect(reported).toEqual([])
+    expect(
+      reportedIdentifiers('(x) => { (x => { (x => x); return x }); }'),
+    ).toEqual([])
   })
 
   it('extractIdentifiers returns the root object of a member expression target', () => {
@@ -248,10 +254,9 @@ describe('isReferencedIdentifier nightproof', () => {
   })
 
   it('walkIdentifiers treats a function declared in a block as local for later references', () => {
-    const ast = parseExpression('() => { { function inner() {} inner() } }')
-    const reported: string[] = []
-    walkIdentifiers(ast, id => reported.push(id.name))
-    expect(reported).toEqual([])
+    expect(
+      reportedIdentifiers('() => { { function inner() {} inner() } }'),
+    ).toEqual([])
   })
 
   it('isReferencedIdentifier treats the value of a flow object type property as referenced but not its key', () => {
@@ -263,11 +268,7 @@ describe('isReferencedIdentifier nightproof', () => {
   })
 
   it('walkIdentifiers skips expressions nested inside type annotations', () => {
-    const ast = parseExpression('x as { [k.j]: number }', {
-      plugins: ['typescript'],
-    })
-    const reported: string[] = []
-    walkIdentifiers(ast, id => reported.push(id.name))
-    expect(reported).toEqual(['x'])
+    expect(reportedIdentifiers('x as { [k.j]: number }', true)).toEqual(['x'])
+    expect(reportedIdentifiers('x as Foo', true)).toEqual(['x'])
   })
 })
