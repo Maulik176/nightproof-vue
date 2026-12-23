@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Node } from '@babel/types'
+import { parseExpression } from '@babel/parser'
 import {
+  walkIdentifiers,
   extractIdentifiers,
   isReferencedIdentifier,
   walkBlockDeclarations,
@@ -183,6 +185,46 @@ describe('isReferencedIdentifier nightproof', () => {
     expect(isReferencedIdentifier(key, plainParent, [plainParent, key])).toBe(
       false,
     )
+  })
+
+  it('isReferencedIdentifier treats the local of an export specifier as unreferenced only when re-exported from a source', () => {
+    const local = { type: 'Identifier', name: 'foo' } as any
+    const parent = {
+      type: 'ExportSpecifier',
+      local,
+      exported: local,
+    } as unknown as Node
+    const reExport = {
+      type: 'ExportNamedDeclaration',
+      source: { type: 'StringLiteral', value: 'x' },
+    } as unknown as Node
+    const localExport = {
+      type: 'ExportNamedDeclaration',
+      source: null,
+    } as unknown as Node
+    expect(isReferencedIdentifier(local, parent, [reExport, parent])).toBe(false)
+    expect(isReferencedIdentifier(local, parent, [localExport, parent])).toBe(
+      true,
+    )
+  })
+
+  it('walkIdentifiers keeps an outer parameter local after a nested function shadowing it ends', () => {
+    const ast = parseExpression('(x) => { (x => x); return x }')
+    const reported: string[] = []
+    walkIdentifiers(ast, id => reported.push(id.name))
+    expect(reported).toEqual([])
+  })
+
+  it('walkIdentifiers marks object properties inside a destructuring pattern as pattern members', () => {
+    const ast = parseExpression('({ a } = obj)')
+    const flags: unknown[] = []
+    walkIdentifiers(ast, (id, parent) => {
+      if (id.name === 'a' && parent && parent.type === 'ObjectProperty') {
+        flags.push((parent as any).inPattern)
+      }
+    })
+    expect(flags.length).toBeGreaterThan(0)
+    expect(flags.every(flag => flag === true)).toBe(true)
   })
 
   it('extractIdentifiers returns the root object of a member expression target', () => {
